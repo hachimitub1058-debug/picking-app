@@ -572,6 +572,30 @@
     </div>
     <p class="setting-hint">※PINは誤操作や意図しない人の操作を防ぐための簡易的な仕切りです。本格的なセキュリティ対策ではないため、重要な情報の保護を目的に使わないでください。</p>
 
+    <div class="setting-row">
+      <span class="setting-label">クラウド同期</span>
+    </div>
+    <p class="setting-hint" id="cloudSyncStatusText" style="margin-top:-10px;"></p>
+    <div id="cloudLoginFields">
+      <div class="field">
+        <label for="cloudEmailInput">メールアドレス</label>
+        <input id="cloudEmailInput" type="email" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="cloudPasswordInput">パスワード</label>
+        <input id="cloudPasswordInput" type="password" autocomplete="off">
+      </div>
+      <p class="confirm-text" id="cloudLoginError" style="display:none; color:var(--danger); font-size:12.5px; margin:0 0 8px;"></p>
+      <div class="sheet-actions" style="margin-bottom:8px;">
+        <button class="btn primary" id="cloudLoginBtn">ログインして同期を開始</button>
+      </div>
+    </div>
+    <div id="cloudLogoutFields" style="display:none;">
+      <div class="sheet-actions" style="margin-bottom:8px;">
+        <button class="btn danger" id="cloudLogoutBtn">クラウド同期をやめる（ログアウト）</button>
+      </div>
+    </div>
+
     <div class="sheet-actions">
       <button class="btn ghost" id="settingsCloseBtn">閉じる</button>
     </div>
@@ -780,6 +804,7 @@
   function saveState(){
     persistLocalOnly();
     state.jobs.filter(j => j.shared && j.shareCode).forEach(schedulePushShared);
+    if(currentUid) scheduleCloudPush();
   }
   function activeJob(){
     return state.jobs.find(j => j.id === state.activeJobId) || state.jobs[0];
@@ -873,6 +898,8 @@
 
   function logoutToLogin(){
     Object.keys(shareListeners).forEach(code => detachShareListener(code));
+    detachCloudSync();
+    if(currentUid) doCloudLogout();
     if(state) saveState();
     currentHallId = null;
     state = null;
@@ -936,6 +963,7 @@
     if(!job) return;
     showConfirm('タブを閉じる', '「' + job.name + '」を閉じます。作業内容は履歴に保存され、後で復元できます。よろしいですか？', () => {
       if(job.shared && job.shareCode) detachShareListener(job.shareCode);
+      if(currentUid) deleteCloudJob(job.id);
       state.history.unshift({ id: job.id, name: job.name, note: job.note, color: job.color || null, createdAt: job.createdAt, archivedAt: Date.now(), items: job.items });
       state.jobs = state.jobs.filter(j => j.id !== id);
       if(state.jobs.length === 0){
@@ -1195,6 +1223,7 @@
   document.getElementById('settingsBtn').addEventListener('click', () => {
     document.getElementById('vibrateToggle').checked = !!state.settings.vibration;
     refreshPinStatus();
+    refreshCloudSyncStatus();
     openOverlay(settingsOverlay);
   });
   document.getElementById('settingsCloseBtn').addEventListener('click', () => closeOverlay(settingsOverlay));
@@ -1999,10 +2028,12 @@
     if(fbPromise) return fbPromise;
     fbPromise = (async () => {
       const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VER}/firebase-app.js`);
-      const { getFirestore, doc, setDoc, getDoc, onSnapshot } = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VER}/firebase-firestore.js`);
+      const { getFirestore, doc, setDoc, getDoc, getDocs, deleteDoc, collection, onSnapshot } = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VER}/firebase-firestore.js`);
+      const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } = await import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VER}/firebase-auth.js`);
       const app = initializeApp(FIREBASE_CONFIG);
       const db = getFirestore(app);
-      return { db, doc, setDoc, getDoc, onSnapshot };
+      const auth = getAuth(app);
+      return { db, doc, setDoc, getDoc, getDocs, deleteDoc, collection, onSnapshot, auth, onAuthStateChanged, signInWithEmailAndPassword, signOut };
     })();
     return fbPromise;
   }
@@ -2176,6 +2207,194 @@
   document.getElementById('joinShareConfirmBtn').addEventListener('click', submitJoinShare);
   document.getElementById('joinShareCode').addEventListener('keydown', (e) => { if(e.key === 'Enter') submitJoinShare(); });
 
+  /* ---------------- cloud sync (per-hall account login, syncs all data) ---------------- */
+  let currentUid = null;
+  let cloudJobsUnsub = null;
+  let cloudMetaUnsub = null;
+  let cloudAuthReady = false;
+  const cloudPushTimers = {};
+
+  function cloudJobData(j){
+    return { id: j.id, name: j.name, note: j.note || '', color: j.color || null, createdAt: j.createdAt, items: j.items, updatedAt: Date.now() };
+  }
+  function cloudMetaData(){
+    return { setLibrary: state.setLibrary, itemCatalog: state.itemCatalog, history: state.history, trash: state.trash, settings: state.settings, updatedAt: Date.now() };
+  }
+
+  async function pushAllLocalToCloud(){
+    if(!currentUid) return;
+    const { db, doc, setDoc } = await ensureFirebase();
+    const uidNow = currentUid;
+    await Promise.all(state.jobs.map(j => setDoc(doc(db, 'teamData', uidNow, 'jobs', j.id), cloudJobData(j))));
+    await setDoc(doc(db, 'teamData', uidNow, 'meta', 'main'), cloudMetaData());
+  }
+
+  function scheduleCloudPush(){
+    clearTimeout(cloudPushTimers.main);
+    cloudPushTimers.main = setTimeout(() => { pushAllLocalToCloud().catch(() => {}); }, 300);
+  }
+
+  async function deleteCloudJob(jobId){
+    if(!currentUid) return;
+    try{
+      const { db, doc, deleteDoc } = await ensureFirebase();
+      await deleteDoc(doc(db, 'teamData', currentUid, 'jobs', jobId));
+    }catch(e){ /* ignore */ }
+  }
+
+  function attachCloudListeners(){
+    if(cloudJobsUnsub || cloudMetaUnsub || !currentUid) return;
+    const uidNow = currentUid;
+    ensureFirebase().then(({ db, doc, collection, onSnapshot }) => {
+      if(currentUid !== uidNow) return;
+      cloudJobsUnsub = onSnapshot(collection(db, 'teamData', uidNow, 'jobs'), (snap) => {
+        snap.docChanges().forEach(change => {
+          const data = change.doc.data();
+          if(change.type === 'removed'){
+            state.jobs = state.jobs.filter(j => j.id !== data.id);
+          } else {
+            const job = { id: data.id, name: data.name, note: data.note || '', color: data.color || null, createdAt: data.createdAt || Date.now(), items: Array.isArray(data.items) ? data.items : [] };
+            const idx = state.jobs.findIndex(j => j.id === job.id);
+            if(idx === -1) state.jobs.push(job); else state.jobs[idx] = job;
+          }
+        });
+        if(state.jobs.length === 0){
+          const nj = createEmptyJob('新規入力');
+          state.jobs.push(nj);
+          state.activeJobId = nj.id;
+          persistLocalOnly();
+          scheduleCloudPush();
+        } else if(!state.jobs.some(j => j.id === state.activeJobId)){
+          state.activeJobId = state.jobs[0].id;
+        }
+        persistLocalOnly();
+        render();
+        if(document.getElementById('setOverlay').classList.contains('open')) renderSetListPanel();
+      }, () => { /* ignore listen errors (e.g. offline) */ });
+
+      cloudMetaUnsub = onSnapshot(doc(db, 'teamData', uidNow, 'meta', 'main'), (snap) => {
+        if(!snap.exists()) return;
+        const meta = snap.data();
+        if(Array.isArray(meta.setLibrary)) state.setLibrary = meta.setLibrary;
+        if(Array.isArray(meta.itemCatalog)) state.itemCatalog = meta.itemCatalog;
+        if(Array.isArray(meta.history)) state.history = meta.history;
+        if(Array.isArray(meta.trash)) state.trash = meta.trash;
+        if(meta.settings) state.settings = meta.settings;
+        persistLocalOnly();
+        render();
+        if(document.getElementById('setOverlay').classList.contains('open')) renderSetListPanel();
+        if(document.getElementById('historyOverlay').classList.contains('open')){ renderHistoryTab(); renderTrashTab(); }
+        if(document.getElementById('addOverlay').classList.contains('open')) renderAddCatalogList();
+      }, () => { /* ignore listen errors (e.g. offline) */ });
+    });
+  }
+
+  function detachCloudSync(){
+    if(cloudJobsUnsub){ cloudJobsUnsub(); cloudJobsUnsub = null; }
+    if(cloudMetaUnsub){ cloudMetaUnsub(); cloudMetaUnsub = null; }
+    Object.keys(cloudPushTimers).forEach(k => clearTimeout(cloudPushTimers[k]));
+  }
+
+  async function onCloudLoginSuccess(){
+    const uidNow = currentUid;
+    try{
+      const { db, doc, getDoc, getDocs, collection } = await ensureFirebase();
+      const metaSnap = await getDoc(doc(db, 'teamData', uidNow, 'meta', 'main'));
+      if(currentUid !== uidNow) return;
+      if(metaSnap.exists()){
+        const jobsSnap = await getDocs(collection(db, 'teamData', uidNow, 'jobs'));
+        const cloudJobs = [];
+        jobsSnap.forEach(d => cloudJobs.push(d.data()));
+        const meta = metaSnap.data();
+        mergeBackup({
+          jobs: cloudJobs,
+          setLibrary: meta.setLibrary || [],
+          itemCatalog: meta.itemCatalog || [],
+          history: meta.history || [],
+          trash: meta.trash || []
+        });
+        persistLocalOnly();
+        render();
+      }
+      if(currentUid !== uidNow) return;
+      await pushAllLocalToCloud();
+      attachCloudListeners();
+      refreshCloudSyncStatus();
+      showToast('クラウド同期を開始しました');
+    }catch(e){
+      showConfirm('同期エラー', 'クラウド同期の開始に失敗しました。ネット接続をご確認のうえ、設定画面から再度お試しください。', () => {}, true);
+    }
+  }
+
+  function watchCloudAuth(){
+    if(cloudAuthReady) return;
+    cloudAuthReady = true;
+    ensureFirebase().then(({ auth, onAuthStateChanged }) => {
+      onAuthStateChanged(auth, (user) => {
+        detachCloudSync();
+        if(user){
+          currentUid = user.uid;
+          onCloudLoginSuccess();
+        } else {
+          currentUid = null;
+        }
+        refreshCloudSyncStatus();
+      });
+    });
+  }
+
+  function refreshCloudSyncStatus(){
+    const statusEl = document.getElementById('cloudSyncStatusText');
+    const loginFields = document.getElementById('cloudLoginFields');
+    const logoutFields = document.getElementById('cloudLogoutFields');
+    if(!statusEl) return;
+    const info = getHallInfo(currentHallId);
+    const hallName = info ? info.name : 'このホール';
+    if(currentUid){
+      statusEl.textContent = hallName + '用のクラウド同期にログイン中です。同じアカウントの全端末とリアルタイムで共有されています。';
+      loginFields.style.display = 'none';
+      logoutFields.style.display = '';
+    } else {
+      statusEl.textContent = 'ログインすると、' + hallName + 'の全端末（タブ・セット・備品リスト・履歴・ゴミ箱など全データ）をリアルタイムで共有できます。';
+      loginFields.style.display = '';
+      logoutFields.style.display = 'none';
+    }
+  }
+
+  async function submitCloudLogin(){
+    const emailEl = document.getElementById('cloudEmailInput');
+    const pwEl = document.getElementById('cloudPasswordInput');
+    const errEl = document.getElementById('cloudLoginError');
+    errEl.style.display = 'none';
+    const email = emailEl.value.trim();
+    const pw = pwEl.value;
+    if(!email || !pw){
+      errEl.textContent = 'メールアドレスとパスワードを入力してください。';
+      errEl.style.display = '';
+      return;
+    }
+    try{
+      const { auth, signInWithEmailAndPassword } = await ensureFirebase();
+      await signInWithEmailAndPassword(auth, email, pw);
+      pwEl.value = '';
+    }catch(e){
+      errEl.textContent = 'ログインに失敗しました。メールアドレスとパスワードをご確認ください。';
+      errEl.style.display = '';
+    }
+  }
+  async function doCloudLogout(){
+    try{
+      const { auth, signOut } = await ensureFirebase();
+      await signOut(auth);
+    }catch(e){ /* ignore */ }
+  }
+
+  document.getElementById('cloudLoginBtn').addEventListener('click', submitCloudLogin);
+  document.getElementById('cloudPasswordInput').addEventListener('keydown', (e) => { if(e.key === 'Enter') submitCloudLogin(); });
+  document.getElementById('cloudLogoutBtn').addEventListener('click', () => {
+    showConfirm('クラウド同期をやめる', 'このホールのクラウド同期からログアウトします。この端末に保存されているデータはそのまま残ります。よろしいですか？', doCloudLogout);
+  });
+
   /* ---------------- overlay helpers ---------------- */
   function openOverlay(el){ el.classList.add('open'); }
   function closeOverlay(el){ el.classList.remove('open'); }
@@ -2228,6 +2447,7 @@
 
   /* ---------------- init ---------------- */
   (function initApp(){
+    watchCloudAuth();
     let savedHall = null;
     try{ savedHall = localStorage.getItem(CURRENT_HALL_KEY); }catch(e){ /* ignore storage errors */ }
     if(savedHall && HALLS.some(h => h.id === savedHall)){
