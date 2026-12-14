@@ -246,13 +246,51 @@
   .share-badge{font-size:10.5px; font-weight:700; color:var(--accent-strong); background:var(--accent-soft); border-radius:6px; padding:3px 7px; flex:none;}
   .share-code-display{font-size:32px; font-weight:800; letter-spacing:4px; text-align:center; font-family:"SFMono-Regular",Consolas,monospace; background:var(--surface-2); border-radius:12px; padding:18px 10px; margin:14px 0; color:var(--accent-strong);}
   .share-status{font-size:12.5px; color:var(--text-muted); text-align:center; margin:-6px 0 14px;}
+
+  /* ---- Hall login ---- */
+  .login-wrap{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; background:var(--bg);}
+  .login-card{width:100%; max-width:360px; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:30px 22px; box-shadow:var(--shadow); text-align:center;}
+  .login-title{font-size:19px; font-weight:800; margin:0 0 4px;}
+  .login-sub{font-size:13px; color:var(--text-muted); margin:0 0 22px;}
+  .hall-select-btn{display:block; width:100%; height:52px; font-size:16px; margin-bottom:10px;}
+  .hall-badge{font-size:11px; font-weight:700; color:var(--accent-strong); background:var(--accent-soft); border-radius:999px; padding:5px 10px; flex:none; white-space:nowrap;}
 </style>
 
-<div class="app">
+<!-- ホール選択（ログイン） -->
+<div class="login-wrap" id="loginScreen">
+  <div class="login-card">
+    <div class="login-title">ピッキングチェック</div>
+    <p class="login-sub">ホールを選んでください</p>
+    <div id="loginHallList"></div>
+  </div>
+</div>
+
+<!-- PIN入力 -->
+<div class="login-wrap" id="pinScreen" style="display:none;">
+  <div class="login-card">
+    <div class="login-title" id="pinScreenHallName"></div>
+    <p class="login-sub">暗証番号（PIN）を入力してください</p>
+    <div class="field">
+      <label for="pinInput">PIN</label>
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
+    </div>
+    <p class="confirm-text" id="pinError" style="display:none; color:var(--danger); font-size:12.5px; margin:0 0 12px;"></p>
+    <div class="sheet-actions">
+      <button class="btn ghost" id="pinBackBtn">戻る</button>
+      <button class="btn primary" id="pinSubmitBtn">入る</button>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="appRoot" hidden>
   <div class="top">
     <div class="brand">
       <h1>ピッキングチェック</h1>
-      <button class="iconbtn" id="settingsBtn" aria-label="設定" title="設定"></button>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span class="hall-badge" id="hallBadge"></span>
+        <button class="iconbtn" id="switchHallBtn" aria-label="ホール切替" title="ホール切替"></button>
+        <button class="iconbtn" id="settingsBtn" aria-label="設定" title="設定"></button>
+      </div>
     </div>
 
     <div class="tabbar" id="tabbar"></div>
@@ -519,6 +557,21 @@
       </label>
     </div>
     <p class="setting-hint">iPhone(Safari)は仕組み上バイブレーションに対応していないため、iPhoneでは振動しません。Androidなど対応端末でのみ動作します。</p>
+
+    <div class="setting-row">
+      <span class="setting-label">このホールのPIN</span>
+    </div>
+    <p class="setting-hint" id="pinStatusText" style="margin-top:-10px;"></p>
+    <div class="field">
+      <label for="pinSettingInput">新しいPIN</label>
+      <input id="pinSettingInput" type="text" inputmode="numeric" placeholder="例: 1234" autocomplete="off">
+    </div>
+    <div class="sheet-actions" style="margin-bottom:8px;">
+      <button class="btn primary" id="pinSetBtn">PINを設定・変更</button>
+      <button class="btn danger" id="pinClearBtn">PINを解除</button>
+    </div>
+    <p class="setting-hint">※PINは誤操作や意図しない人の操作を防ぐための簡易的な仕切りです。本格的なセキュリティ対策ではないため、重要な情報の保護を目的に使わないでください。</p>
+
     <div class="sheet-actions">
       <button class="btn ghost" id="settingsCloseBtn">閉じる</button>
     </div>
@@ -625,10 +678,12 @@
     layers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>',
     x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg>',
     gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
-    share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5 15.4 6.5"/><path d="M8.6 13.5 15.4 17.5"/></svg>'
+    share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5 15.4 6.5"/><path d="M8.6 13.5 15.4 17.5"/></svg>',
+    swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3 21 8l-5 5"/><path d="M4 8h17"/><path d="M8 21 3 16l5-5"/><path d="M20 16H3"/></svg>'
   };
   const TAB_COLORS = ['#B4483A','#C9752E','#B99A2E','#4C8C4A','#2E6B73','#3B6FA6','#7A4FB0','#B0507B'];
   document.getElementById('shareBtn').innerHTML = ICONS.share;
+  document.getElementById('switchHallBtn').innerHTML = ICONS.swap;
   document.getElementById('renameBtn').innerHTML = ICONS.pencil;
   document.getElementById('noteEditBtn').innerHTML = ICONS.pencil;
   document.getElementById('settingsBtn').innerHTML = ICONS.gear;
@@ -642,48 +697,85 @@
   const STORAGE_KEY_V1 = 'pickingAppState_v1';
   const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2);
 
+  /* ---------------- halls (per-hall login & data isolation) ---------------- */
+  const HALLS = [
+    { id: 'teradai', name: '寺台ホール' },
+    { id: 'katori', name: '香取ホール' }
+  ];
+  const CURRENT_HALL_KEY = 'pickingAppCurrentHall_v1';
+  function hallStateKey(hallId){ return 'pickingAppState_v2_' + hallId; }
+  function hallPinKey(hallId){ return 'pickingAppPin_v1_' + hallId; }
+  function getHallInfo(hallId){ return HALLS.find(h => h.id === hallId) || null; }
+  function getPin(hallId){
+    try{ return localStorage.getItem(hallPinKey(hallId)) || ''; }catch(e){ return ''; }
+  }
+  function setPin(hallId, pin){
+    try{
+      if(pin) localStorage.setItem(hallPinKey(hallId), pin);
+      else localStorage.removeItem(hallPinKey(hallId));
+    }catch(e){ /* ignore storage errors */ }
+  }
+
+  let currentHallId = null;
+  let state = null;
+
   function createEmptyJob(name){
     return { id: uid(), name: name || '新しいリスト', note: '', color: null, createdAt: Date.now(), items: [] };
   }
 
-  function loadState(){
-    try{
-      const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
-      if(rawV2){
-        const parsed = JSON.parse(rawV2);
-        parsed.jobs = parsed.jobs || [];
-        parsed.setLibrary = parsed.setLibrary || [];
-        parsed.itemCatalog = parsed.itemCatalog || [];
-        parsed.history = parsed.history || [];
-        parsed.trash = parsed.trash || [];
-        parsed.settings = parsed.settings || { vibration: true };
-        if(typeof parsed.settings.vibration !== 'boolean') parsed.settings.vibration = true;
-        parsed.jobs.forEach(j => { if(j.color === undefined) j.color = null; });
-        if(parsed.jobs.length === 0) parsed.jobs.push(createEmptyJob('新規入力'));
-        if(!parsed.activeJobId || !parsed.jobs.some(j => j.id === parsed.activeJobId)){
-          parsed.activeJobId = parsed.jobs[0].id;
-        }
-        return parsed;
-      }
-      const rawV1 = localStorage.getItem(STORAGE_KEY_V1);
-      if(rawV1){
-        const v1 = JSON.parse(rawV1);
-        const job = {
-          id: v1.currentList.id, name: v1.currentList.name, note: '', color: null,
-          createdAt: v1.currentList.createdAt, items: v1.currentList.items || []
-        };
-        const history = (v1.history || []).map(h => ({ id: h.id, name: h.name, note: '', color: null, createdAt: h.createdAt, archivedAt: h.archivedAt, items: h.items || [] }));
-        const trash = (v1.trash || []).map(t => ({ ...t, fromJobId: null, fromJobName: t.fromListName || '' }));
-        return { jobs: [job], activeJobId: job.id, setLibrary: [], itemCatalog: [], history, trash, settings: { vibration: true } };
-      }
-    }catch(e){ /* fall through to default */ }
+  function normalizeV2State(parsed){
+    parsed.jobs = parsed.jobs || [];
+    parsed.setLibrary = parsed.setLibrary || [];
+    parsed.itemCatalog = parsed.itemCatalog || [];
+    parsed.history = parsed.history || [];
+    parsed.trash = parsed.trash || [];
+    parsed.settings = parsed.settings || { vibration: true };
+    if(typeof parsed.settings.vibration !== 'boolean') parsed.settings.vibration = true;
+    parsed.jobs.forEach(j => { if(j.color === undefined) j.color = null; });
+    if(parsed.jobs.length === 0) parsed.jobs.push(createEmptyJob('新規入力'));
+    if(!parsed.activeJobId || !parsed.jobs.some(j => j.id === parsed.activeJobId)){
+      parsed.activeJobId = parsed.jobs[0].id;
+    }
+    return parsed;
+  }
+
+  function convertV1State(v1){
+    const job = {
+      id: v1.currentList.id, name: v1.currentList.name, note: '', color: null,
+      createdAt: v1.currentList.createdAt, items: v1.currentList.items || []
+    };
+    const history = (v1.history || []).map(h => ({ id: h.id, name: h.name, note: '', color: null, createdAt: h.createdAt, archivedAt: h.archivedAt, items: h.items || [] }));
+    const trash = (v1.trash || []).map(t => ({ ...t, fromJobId: null, fromJobName: t.fromListName || '' }));
+    return { jobs: [job], activeJobId: job.id, setLibrary: [], itemCatalog: [], history, trash, settings: { vibration: true } };
+  }
+
+  function defaultState(){
     const job = createEmptyJob('新規入力');
     return { jobs: [job], activeJobId: job.id, setLibrary: [], itemCatalog: [], history: [], trash: [], settings: { vibration: true } };
   }
 
-  let state = loadState();
+  // 旧バージョン（ホール分離前）のデータは「香取ホール」のデータとして一度だけ引き継ぐ。
+  // 香取ホール専用キーが既に存在する場合は、引き継ぎ済みとみなして何もしない（二重移行の防止）。
+  function loadStateForHall(hallId){
+    try{
+      const raw = localStorage.getItem(hallStateKey(hallId));
+      if(raw) return normalizeV2State(JSON.parse(raw));
+    }catch(e){ /* fall through */ }
+
+    if(hallId === 'katori'){
+      try{
+        const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
+        if(rawV2) return normalizeV2State(JSON.parse(rawV2));
+        const rawV1 = localStorage.getItem(STORAGE_KEY_V1);
+        if(rawV1) return convertV1State(JSON.parse(rawV1));
+      }catch(e){ /* fall through to default */ }
+    }
+    return defaultState();
+  }
+
   function persistLocalOnly(){
-    localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(state));
+    if(!currentHallId || !state) return;
+    localStorage.setItem(hallStateKey(currentHallId), JSON.stringify(state));
   }
   function saveState(){
     persistLocalOnly();
@@ -692,6 +784,105 @@
   function activeJob(){
     return state.jobs.find(j => j.id === state.activeJobId) || state.jobs[0];
   }
+
+  /* ---------------- hall login flow ---------------- */
+  const loginScreenEl = document.getElementById('loginScreen');
+  const pinScreenEl = document.getElementById('pinScreen');
+  const appRootEl = document.getElementById('appRoot');
+  let pendingLoginHallId = null;
+
+  function renderHallList(){
+    const list = document.getElementById('loginHallList');
+    list.innerHTML = HALLS.map(h => {
+      const locked = getPin(h.id) ? ' 🔒' : '';
+      return `<button class="btn primary hall-select-btn" data-hall="${h.id}">${escapeHtml(h.name)}${locked}</button>`;
+    }).join('');
+  }
+
+  function showLoginScreen(){
+    appRootEl.hidden = true;
+    pinScreenEl.style.display = 'none';
+    loginScreenEl.style.display = '';
+    renderHallList();
+  }
+
+  document.getElementById('loginHallList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-hall]');
+    if(!btn) return;
+    requestLogin(btn.getAttribute('data-hall'));
+  });
+
+  function requestLogin(hallId){
+    if(!getPin(hallId)){
+      enterHall(hallId);
+      return;
+    }
+    pendingLoginHallId = hallId;
+    document.getElementById('pinScreenHallName').textContent = getHallInfo(hallId).name;
+    document.getElementById('pinInput').value = '';
+    document.getElementById('pinError').style.display = 'none';
+    loginScreenEl.style.display = 'none';
+    pinScreenEl.style.display = '';
+    document.getElementById('pinInput').focus();
+  }
+
+  document.getElementById('pinBackBtn').addEventListener('click', () => {
+    pendingLoginHallId = null;
+    pinScreenEl.style.display = 'none';
+    loginScreenEl.style.display = '';
+  });
+
+  function submitPinLogin(){
+    const hallId = pendingLoginHallId;
+    if(!hallId) return;
+    const input = document.getElementById('pinInput');
+    const errEl = document.getElementById('pinError');
+    if(input.value === getPin(hallId)){
+      enterHall(hallId);
+    } else {
+      errEl.textContent = 'PINが違います。';
+      errEl.style.display = '';
+      input.value = '';
+      input.focus();
+    }
+  }
+  document.getElementById('pinSubmitBtn').addEventListener('click', submitPinLogin);
+  document.getElementById('pinInput').addEventListener('keydown', (e) => { if(e.key === 'Enter') submitPinLogin(); });
+
+  function updateHallBadge(){
+    const badge = document.getElementById('hallBadge');
+    const info = getHallInfo(currentHallId);
+    if(badge) badge.textContent = info ? info.name : '';
+  }
+
+  function enterHall(hallId){
+    pendingLoginHallId = null;
+    currentHallId = hallId;
+    try{ localStorage.setItem(CURRENT_HALL_KEY, hallId); }catch(e){ /* ignore storage errors */ }
+    state = loadStateForHall(hallId);
+    persistLocalOnly();
+    filterMode = 'all';
+    searchTerm = '';
+    loginScreenEl.style.display = 'none';
+    pinScreenEl.style.display = 'none';
+    appRootEl.hidden = false;
+    updateHallBadge();
+    state.jobs.filter(j => j.shared && j.shareCode).forEach(j => attachShareListener(j.shareCode));
+    render();
+  }
+
+  function logoutToLogin(){
+    Object.keys(shareListeners).forEach(code => detachShareListener(code));
+    if(state) saveState();
+    currentHallId = null;
+    state = null;
+    try{ localStorage.removeItem(CURRENT_HALL_KEY); }catch(e){ /* ignore storage errors */ }
+    showLoginScreen();
+  }
+
+  document.getElementById('switchHallBtn').addEventListener('click', () => {
+    showConfirm('ホールを切り替え', '現在のホールのデータを保存してログイン画面に戻ります。よろしいですか？', logoutToLogin);
+  });
 
   /* ---------------- helpers ---------------- */
   function fmtDate(ts){
@@ -995,14 +1186,42 @@
 
   /* ---------------- settings ---------------- */
   const settingsOverlay = document.getElementById('settingsOverlay');
+  function refreshPinStatus(){
+    const text = document.getElementById('pinStatusText');
+    const hasPin = !!getPin(currentHallId);
+    text.textContent = hasPin ? '現在、このホールにはPINが設定されています。' : '現在、このホールにはPINが設定されていません。';
+    document.getElementById('pinSettingInput').value = '';
+  }
   document.getElementById('settingsBtn').addEventListener('click', () => {
     document.getElementById('vibrateToggle').checked = !!state.settings.vibration;
+    refreshPinStatus();
     openOverlay(settingsOverlay);
   });
   document.getElementById('settingsCloseBtn').addEventListener('click', () => closeOverlay(settingsOverlay));
   document.getElementById('vibrateToggle').addEventListener('change', (e) => {
     state.settings.vibration = e.target.checked;
     saveState();
+  });
+  document.getElementById('pinSetBtn').addEventListener('click', () => {
+    const val = document.getElementById('pinSettingInput').value.trim();
+    if(!val){
+      showConfirm('PIN未入力', '設定するPINを入力してください。', () => {}, true);
+      return;
+    }
+    setPin(currentHallId, val);
+    refreshPinStatus();
+    showToast('PINを設定しました');
+  });
+  document.getElementById('pinClearBtn').addEventListener('click', () => {
+    if(!getPin(currentHallId)){
+      showToast('PINは設定されていません');
+      return;
+    }
+    showConfirm('PINを解除', 'このホールのPINを解除します。次回からPINなしで入れるようになります。よろしいですか？', () => {
+      setPin(currentHallId, '');
+      refreshPinStatus();
+      showToast('PINを解除しました');
+    });
   });
 
   /* ---------------- manual add ---------------- */
@@ -1628,8 +1847,10 @@
   }
 
   function exportBackup(){
-    const payload = JSON.stringify(state, null, 2);
-    const filename = 'picking-backup-' + fmtFileStamp(Date.now()) + '.json';
+    const hallInfo = getHallInfo(currentHallId);
+    const hallName = hallInfo ? hallInfo.name : '';
+    const payload = JSON.stringify(Object.assign({}, state, { hallId: currentHallId, hallName }), null, 2);
+    const filename = 'picking-backup-' + hallName + '-' + fmtFileStamp(Date.now()) + '.json';
     if(window.claude && window.claude.downloads){
       window.claude.downloads.save({ filename, data: payload }).then(() => {
         showToast('バックアップを書き出しました');
@@ -1730,16 +1951,31 @@
     if(!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      let data;
       try{
-        const data = JSON.parse(reader.result);
-        const result = mergeBackup(data);
-        saveState();
-        render();
-        renderHistoryTab();
-        renderTrashTab();
-        showToast('タブ追加' + result.jobsAdded + '・更新' + result.jobsUpdated + '件、セット追加' + result.setsAdded + '・更新' + result.setsUpdated + '件を読み込みました');
+        data = JSON.parse(reader.result);
       }catch(err){
         showConfirm('読み込みエラー', 'バックアップファイルを読み込めませんでした。正しいJSONファイルかご確認ください。', () => {}, true);
+        return;
+      }
+      const proceedImport = () => {
+        try{
+          const result = mergeBackup(data);
+          saveState();
+          render();
+          renderHistoryTab();
+          renderTrashTab();
+          showToast('タブ追加' + result.jobsAdded + '・更新' + result.jobsUpdated + '件、セット追加' + result.setsAdded + '・更新' + result.setsUpdated + '件を読み込みました');
+        }catch(err){
+          showConfirm('読み込みエラー', 'バックアップファイルの内容を読み込めませんでした。', () => {}, true);
+        }
+      };
+      if(data && data.hallId && data.hallId !== currentHallId){
+        const fromName = data.hallName || data.hallId;
+        const toName = getHallInfo(currentHallId).name;
+        showConfirm('別ホールのバックアップです', 'このファイルは「' + fromName + '」のバックアップです。現在ログイン中の「' + toName + '」のデータに取り込みます。よろしいですか？', proceedImport);
+      } else {
+        proceedImport();
       }
     };
     reader.onerror = () => {
@@ -1817,9 +2053,6 @@
     if(shareListeners[shareCode]){ shareListeners[shareCode](); delete shareListeners[shareCode]; }
     clearTimeout(sharePushTimers[shareCode]);
   }
-
-  // resume listening to any jobs that were already shared before this page load
-  state.jobs.filter(j => j.shared && j.shareCode).forEach(j => attachShareListener(j.shareCode));
 
   async function startSharing(){
     const job = activeJob();
@@ -1994,6 +2227,15 @@
   function hideToast(){ toast.classList.remove('show'); }
 
   /* ---------------- init ---------------- */
-  render();
+  (function initApp(){
+    let savedHall = null;
+    try{ savedHall = localStorage.getItem(CURRENT_HALL_KEY); }catch(e){ /* ignore storage errors */ }
+    if(savedHall && HALLS.some(h => h.id === savedHall)){
+      // 既にログイン済みのセッションを引き継ぐ（再読み込みのたびにPINを求めない）
+      enterHall(savedHall);
+    } else {
+      showLoginScreen();
+    }
+  })();
 })();
 </script>
