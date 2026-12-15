@@ -808,6 +808,7 @@
     if(currentUid) scheduleCloudPush();
   }
   function activeJob(){
+    if(!state) return null;
     return state.jobs.find(j => j.id === state.activeJobId) || state.jobs[0];
   }
 
@@ -991,7 +992,8 @@
   function renderColorDot(){
     const dot = document.getElementById('colorDotIndicator');
     if(!dot) return;
-    dot.style.background = activeJob().color || 'transparent';
+    const job = activeJob();
+    dot.style.background = (job && job.color) || 'transparent';
   }
 
   function setupColorPickBtn(){
