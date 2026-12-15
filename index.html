@@ -85,6 +85,7 @@
   }
 
   .app{max-width:520px; margin:0 auto; min-height:100vh; display:flex; flex-direction:column; background:var(--bg);}
+  .app[hidden]{display:none;}
 
   /* ---- Header ---- */
   .top{background:var(--bg); padding:14px 16px 10px; border-bottom:1px solid var(--border);}
@@ -799,7 +800,7 @@
 
   function persistLocalOnly(){
     if(!currentHallId || !state) return;
-    localStorage.setItem(hallStateKey(currentHallId), JSON.stringify(state));
+    try{ localStorage.setItem(hallStateKey(currentHallId), JSON.stringify(state)); }catch(e){ /* ignore storage errors (e.g. private browsing) */ }
   }
   function saveState(){
     persistLocalOnly();
@@ -2340,7 +2341,7 @@
         }
         refreshCloudSyncStatus();
       });
-    });
+    }).catch(() => { /* Firebaseの読み込みに失敗してもホール選択・オフライン利用は継続できるようにする */ });
   }
 
   function refreshCloudSyncStatus(){
@@ -2452,7 +2453,12 @@
     try{ savedHall = localStorage.getItem(CURRENT_HALL_KEY); }catch(e){ /* ignore storage errors */ }
     if(savedHall && HALLS.some(h => h.id === savedHall)){
       // 既にログイン済みのセッションを引き継ぐ（再読み込みのたびにPINを求めない）
-      enterHall(savedHall);
+      try{
+        enterHall(savedHall);
+      }catch(e){
+        // 自動ログインに失敗しても、必ずホール選択画面を操作できるようにする
+        showLoginScreen();
+      }
     } else {
       showLoginScreen();
     }
